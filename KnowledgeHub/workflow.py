@@ -1,34 +1,34 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from prepare import load_documents, split_documents
-from embeddings import create_local_vectors
-from retrieval import search_documents
+from vector_store import (
+    upsert_documents,
+    search_documents,
+    generate_answer
+)
 
 
-# Events
 @dataclass
 class Event:
     name: str
     data: Any = None
 
 
-# Workflow state
 @dataclass
 class WorkflowState:
     question: str = ""
-    documents: list = None
-    nodes: list = None
-    vectors: list = None
-    results: list = None
+    documents: list = field(default_factory=list)
+    nodes: list = field(default_factory=list)
+    results: list = field(default_factory=list)
     status: str = "started"
     answer: str = ""
 
 
 class KnowledgeWorkflow:
     """
-    Local event-driven RAG workflow.
+    Event-driven RAG workflow using Cohere and Pinecone.
     """
 
     def __init__(self):
@@ -44,25 +44,42 @@ class KnowledgeWorkflow:
     def load_knowledge(self):
         self.emit("LOAD_STARTED")
 
-        documents = load_documents()
+        try:
+            documents = load_documents()
 
-        if not documents:
+            if not documents:
+                self.state.status = "error"
+                self.state.answer = "No documents were found."
+                self.emit("DOCUMENTS_MISSING")
+                return False
+
+            nodes = split_documents(documents)
+
+            if not nodes:
+                self.state.status = "error"
+                self.state.answer = "No document chunks were created."
+                self.emit("CHUNKS_MISSING")
+                return False
+
+            self.emit("DOCUMENTS_LOADED", len(documents))
+            self.emit("CHUNKS_CREATED", len(nodes))
+
+            self.emit("EMBEDDINGS_STARTED")
+            upsert_documents(nodes)
+            self.emit("VECTORS_UPLOADED", len(nodes))
+
+            self.state.documents = documents
+            self.state.nodes = nodes
+            self.state.status = "ready"
+
+            self.emit("KNOWLEDGE_BASE_READY")
+            return True
+
+        except Exception as error:
             self.state.status = "error"
-            self.state.answer = "No documents were found."
-            self.emit("DOCUMENTS_MISSING")
+            self.state.answer = f"Could not load knowledge base: {error}"
+            self.emit("LOAD_FAILED", str(error))
             return False
-
-        nodes = split_documents(documents)
-        vectors = create_local_vectors(nodes)
-
-        self.state.documents = documents
-        self.state.nodes = nodes
-        self.state.vectors = vectors
-
-        self.emit("DOCUMENTS_LOADED", len(documents))
-        self.emit("CHUNKS_CREATED", len(nodes))
-
-        return True
 
     def process_question(self, question):
         self.state.question = question
@@ -79,22 +96,24 @@ class KnowledgeWorkflow:
 
         self.emit("VALIDATION_PASSED")
 
-        # Step 2: Check documents
-        if not self.state.nodes or not self.state.vectors:
+        # Step 2: Check knowledge base
+        if not self.state.nodes:
             self.state.status = "error"
             self.state.answer = "Knowledge base is not loaded."
             self.emit("KNOWLEDGE_BASE_MISSING")
             return self.state.answer
 
-        # Step 3: Retrieve relevant information
+        # Step 3: Search using Cohere and Pinecone
         self.emit("SEARCH_STARTED")
 
-        results = search_documents(
-            question,
-            self.state.nodes,
-            self.state.vectors,
-            top_k=3
-        )
+        try:
+            results = search_documents(question, top_k=3)
+
+        except Exception as error:
+            self.state.status = "error"
+            self.state.answer = f"Search failed: {error}"
+            self.emit("SEARCH_FAILED", str(error))
+            return self.state.answer
 
         self.state.results = results
         self.emit("SEARCH_COMPLETED", len(results))
@@ -117,27 +136,37 @@ class KnowledgeWorkflow:
             self.emit("LOW_CONFIDENCE")
             return self.state.answer
 
-        # Step 5: Build answer from retrieved context
-        context = "\n\n".join(
-            result["text"] for result in results
-        )
+        # Step 5: Generate an answer using Cohere Chat
+        self.emit("ANSWER_GENERATION_STARTED")
 
-        self.state.status = "success"
-        self.state.answer = (
-            "Relevant information found in the knowledge base:\n\n"
-            + context
-        )
+        try:
+            answer = generate_answer(question, results)
 
-        self.emit("ANSWER_GENERATED")
-        self.emit("WORKFLOW_COMPLETED")
+            if not answer:
+                raise ValueError("Cohere returned an empty answer.")
 
-        return self.state.answer
+            self.state.answer = answer
+            self.state.status = "success"
+
+            self.emit("ANSWER_GENERATED")
+            self.emit("WORKFLOW_COMPLETED")
+
+            return self.state.answer
+
+        except Exception as error:
+            self.state.status = "error"
+            self.state.answer = (
+                f"Answer generation failed: {error}"
+            )
+            self.emit("ANSWER_GENERATION_FAILED", str(error))
+            return self.state.answer
 
 
 if __name__ == "__main__":
     workflow = KnowledgeWorkflow()
 
     print("Loading KnowledgeHub...")
+
     if workflow.load_knowledge():
         print("\nKnowledgeHub is ready!")
 

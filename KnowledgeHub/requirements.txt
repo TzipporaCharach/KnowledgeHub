@@ -7,3 +7,4 @@ pinecone
 gradio
 python-dotenv
 pydantic
+truststore

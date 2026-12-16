@@ -2,21 +2,21 @@
 import json
 from pathlib import Path
 
-from prepare import load_documents, split_documents
-from embeddings import create_local_vectors
-from retrieval import search_documents
+from vector_store import (
+    search_documents,
+    generate_answer,
+    co,
+    CHAT_MODEL
+)
 
 
 KNOWLEDGE_PATH = Path(__file__).parent / "extracted_knowledge.json"
 
 
 class KnowledgeRouter:
+
     def __init__(self):
         self.structured_data = self.load_structured_data()
-
-        documents = load_documents()
-        self.nodes = split_documents(documents)
-        self.vectors = create_local_vectors(self.nodes)
 
     def load_structured_data(self):
         if not KNOWLEDGE_PATH.exists():
@@ -29,69 +29,207 @@ class KnowledgeRouter:
         with open(KNOWLEDGE_PATH, "r", encoding="utf-8") as file:
             return json.load(file)
 
-    def route_question(self, question):
-        question_lower = question.lower()
+    def classify_question(self, question):
+        """
+        Use Cohere Chat to decide which retrieval method to use.
+        """
 
-        # Route questions about structured knowledge
-        if any(word in question_lower for word in [
+        prompt = f"""
+Classify the user's question for a RAG knowledge system.
+
+Available retrieval routes:
+1. structured - for decisions, rules, warnings, lists,
+   and questions about specific stored categories.
+2. semantic - for general questions about document content.
+
+Available structured categories:
+- decisions
+- rules
+- warnings
+
+Return ONLY valid JSON in this exact format:
+{{
+    "route": "structured",
+    "category": "decisions",
+    "filter": "backend"
+}}
+
+Rules:
+- route must be "structured" or "semantic".
+- category must be "decisions", "rules", "warnings", or "all".
+- filter should contain the specific topic to search for.
+- Use "all" as the filter when the user asks for everything.
+- Do not add explanations outside the JSON.
+
+User question: {question}
+"""
+
+        response = co.chat(
+            model=CHAT_MODEL,
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+        )
+
+        response_text = response.message.content[0].text.strip()
+
+        # Extract JSON even if the model adds code fences
+        start = response_text.find("{")
+        end = response_text.rfind("}")
+
+        if start == -1 or end == -1:
+            raise ValueError("Cohere did not return valid JSON.")
+
+        classification = json.loads(response_text[start:end + 1])
+
+        if classification.get("route") not in ["structured", "semantic"]:
+            raise ValueError("Invalid retrieval route.")
+
+        if classification.get("category") not in [
+            "decisions", "rules", "warnings", "all"
+        ]:
+            raise ValueError("Invalid structured category.")
+
+        return classification
+
+    def fallback_classification(self, question):
+        """
+        Use simple keyword rules if LLM classification fails.
+        """
+
+        question = question.lower()
+
+        structured_keywords = [
             "decision", "decisions", "technology", "technologies",
             "rule", "rules", "warning", "warnings", "list"
-        ]):
-            return self.structured_search(question_lower)
+        ]
 
-        # Other questions use document retrieval
+        if any(word in question for word in structured_keywords):
+            category = "all"
+
+            if "decision" in question or "technology" in question:
+                category = "decisions"
+            elif "rule" in question:
+                category = "rules"
+            elif "warning" in question:
+                category = "warnings"
+
+            return {
+                "route": "structured",
+                "category": category,
+                "filter": question
+            }
+
+        return {
+            "route": "semantic",
+            "category": "all",
+            "filter": "all"
+        }
+
+    def route_question(self, question):
+        if not question or not question.strip():
+            return "Please enter a question."
+
+        print("[ROUTER] Classifying question...")
+
+        try:
+            classification = self.classify_question(question)
+            print("[ROUTER] Classification:", classification)
+
+        except Exception as error:
+            print("[ROUTER] LLM classification failed:", error)
+            print("[ROUTER] Using keyword-based fallback.")
+            classification = self.fallback_classification(question)
+
+        if classification["route"] == "structured":
+            return self.structured_search(question, classification)
+
         return self.semantic_search(question)
 
-    def structured_search(self, question):
+    def structured_search(self, question, classification):
+        """
+        Search structured JSON data and generate an answer.
+        """
+
+        category = classification.get("category", "all")
+        filter_text = classification.get("filter", "all").lower()
+
+        categories = (
+            ["decisions", "rules", "warnings"]
+            if category == "all"
+            else [category]
+        )
+
         results = []
 
-        if any(word in question for word in ["decision", "technology"]):
-            results.extend(self.structured_data["decisions"])
+        for current_category in categories:
+            items = self.structured_data.get(current_category, [])
 
-        if "rule" in question:
-            results.extend(self.structured_data["rules"])
+            for item in items:
+                searchable_text = (
+                    item.get("title", "") + " " +
+                    item.get("description", "") + " " +
+                    item.get("source", "")
+                ).lower()
 
-        if "warning" in question:
-            results.extend(self.structured_data["warnings"])
+                # "all" means return every item in the category
+                if filter_text == "all":
+                    results.append(item)
+                    continue
 
-        if "list" in question and not results:
-            for category in ["decisions", "rules", "warnings"]:
-                results.extend(self.structured_data[category])
+                # Match the requested topic
+                words = [
+                    word for word in filter_text.split()
+                    if len(word) > 2
+                ]
+
+                if not words or any(
+                    word in searchable_text for word in words
+                ):
+                    results.append(item)
 
         if not results:
             return "No matching structured information was found."
 
-        answer = "Structured knowledge results:\n\n"
+        context_results = []
 
         for item in results:
-            answer += (
-                f"Category: {item['title']}\n"
-                f"Description: {item['description']}\n"
-                f"Source: {item['source']}\n\n"
-            )
+            context_results.append({
+                "source": item.get("source", "Unknown"),
+                "text": (
+                    f"Category: {item.get('title', 'Unknown')}\n"
+                    f"Description: {item.get('description', '')}"
+                )
+            })
 
-        return answer
+        print("[ROUTER] Structured retrieval completed.")
+
+        return generate_answer(question, context_results)
 
     def semantic_search(self, question):
-        results = search_documents(
-            question,
-            self.nodes,
-            self.vectors,
-            top_k=3
-        )
+        """
+        Search document chunks in Pinecone and generate an answer.
+        """
+
+        print("[ROUTER] Performing semantic search...")
+
+        results = search_documents(question, top_k=3)
 
         if not results or results[0]["score"] <= 0:
             return "No relevant information was found."
 
-        answer = "Document search results:\n\n"
-
-        for result in results:
-            answer += (
-                f"Source: {result['source']}\n"
-                f"{result['text']}\n\n"
+        if results[0]["score"] < 0.05:
+            return (
+                "The search confidence is too low. "
+                "Please try asking differently."
             )
 
-        return answer
+        print("[ROUTER] Semantic retrieval completed.")
+
+        return generate_answer(question, results)
 
 
 if __name__ == "__main__":
@@ -105,9 +243,11 @@ if __name__ == "__main__":
         if question.strip().lower() == "exit":
             break
 
-        if not question.strip():
-            print("Please enter a question.")
-            continue
+        try:
+            answer = router.route_question(question)
 
-        print("\n--- ROUTER ANSWER ---")
-        print(router.route_question(question))
+            print("\n--- ROUTER ANSWER ---")
+            print(answer)
+
+        except Exception as error:
+            print("\nAn error occurred:", error)

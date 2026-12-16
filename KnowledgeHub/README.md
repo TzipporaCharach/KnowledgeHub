@@ -5,95 +5,134 @@
 
 KnowledgeHub is a Retrieval-Augmented Generation (RAG) knowledge assistant.
 
-The system reads Markdown documents created by AI coding tools, processes their content, and allows users to retrieve relevant information through a simple Gradio interface.
+The system reads Markdown documents created by AI coding tools, processes their content, and allows users to ask questions through a Gradio web interface.
 
-The project demonstrates document ingestion, text chunking, vector-based retrieval, event-driven workflows, structured knowledge extraction, and query routing.
+It combines semantic search, structured knowledge extraction, LLM-based query routing, and answer generation.
 
 ## 2. Project Structure
 
 ```text
-KnowledgeHub/
+Poject_2/
 │
-├── prepare.py
-├── embeddings.py
-├── retrieval.py
-├── workflow.py
-├── extraction.py
-├── schemas.py
-├── router.py
-├── app.py
-├── main.py
-├── agent.py
-├── requirements.txt
-├── README.md
-├── .env
-└── extracted_knowledge.json
+├── KnowledgeHub/
+│   ├── prepare.py
+│   ├── embeddings.py
+│   ├── retrieval.py
+│   ├── vector_store.py
+│   ├── workflow.py
+│   ├── extraction.py
+│   ├── schemas.py
+│   ├── router.py
+│   ├── app.py
+│   ├── main.py
+│   ├── extracted_knowledge.json
+│   ├── requirements.txt
+│   ├── README.md
+│   └── .env
+│
+└── LibraryProject/
+    ├── CursorDocs/
+    │   └── task_management.md
+    │
+    └── KiroDocs/
+        └── implementation_plan.md
 ```
-
-The Markdown source documents are stored in the LibraryProject folder.
 
 ## 3. Technologies
 
 - Python
 - LlamaIndex
+- Cohere Embeddings
+- Cohere Chat
+- Pinecone Vector Database
 - Gradio
 - Pydantic
-- Cohere
-- Pinecone
 - JSON
 
 ## 4. Main Components
 
-### Document Preparation
-`prepare.py` loads Markdown documents and splits them into smaller chunks.
+### Document Preparation – prepare.py
 
-### Embeddings
-`embeddings.py` creates local demonstration vectors for document retrieval.
+Loads Markdown documents from LibraryProject and splits them into smaller chunks using LlamaIndex SentenceSplitter.
 
-### Retrieval
-`retrieval.py` searches the document chunks and ranks results by similarity.
+### Embeddings – embeddings.py
 
-### Event-Driven Workflow
-`workflow.py` manages the processing steps and emits events such as:
-- LOAD_STARTED
-- DOCUMENTS_LOADED
-- CHUNKS_CREATED
-- QUESTION_RECEIVED
-- VALIDATION_PASSED
-- SEARCH_STARTED
-- SEARCH_COMPLETED
-- ANSWER_GENERATED
-- WORKFLOW_COMPLETED
+Creates document embeddings using the Cohere multilingual embedding model.
 
-It also handles empty questions, missing documents, and low-confidence results.
+The generated vectors are uploaded to Pinecone.
 
-### Structured Extraction
-`extraction.py` extracts structured information from documents.
+### Vector Store – vector_store.py
 
-The extracted information is organized into three categories:
+Connects Cohere and Pinecone.
+
+Main functions:
+
+- create_embeddings()
+- upsert_documents()
+- search_documents()
+- generate_answer()
+
+The system uses Cohere for embeddings and answer generation, and Pinecone for vector storage and semantic retrieval.
+
+### Event-Driven Workflow – workflow.py
+
+Manages the RAG processing pipeline through events and workflow state.
+
+Main steps:
+
+1. Load Markdown documents.
+2. Split documents into chunks.
+3. Generate embeddings.
+4. Upload vectors to Pinecone.
+5. Validate user questions.
+6. Retrieve relevant document chunks.
+7. Validate search results.
+8. Generate answers using Cohere Chat.
+
+The workflow also handles errors such as missing documents, empty questions, failed searches, and low-confidence results.
+
+### Structured Extraction – extraction.py
+
+Extracts structured information from documents.
+
+The information is organized into three categories:
+
 - Decisions
 - Rules
 - Warnings
 
-The Pydantic models are defined in `schemas.py`.
+Pydantic models are defined in schemas.py.
 
-The extracted information is saved in `extracted_knowledge.json`.
+The extracted information is stored in extracted_knowledge.json.
 
-### Query Router
-`router.py` decides whether a question should use structured knowledge or document retrieval.
+### Query Router – router.py
 
-### Gradio Interface
-`app.py` provides a simple web interface for asking questions.
+Uses Cohere Chat to classify questions and generate a structured JSON query.
+
+The router selects between:
+
+- Structured retrieval from extracted_knowledge.json.
+- Semantic retrieval from Pinecone.
+
+After retrieving information, Cohere Chat generates a natural-language answer based on the retrieved context.
+
+A keyword-based fallback is included if LLM classification fails.
+
+### Gradio Interface – app.py
+
+Provides a web interface for asking questions.
+
+The interface connects to the KnowledgeRouter and displays generated answers.
 
 ## 5. Installation
 
-Create and activate a virtual environment:
+Create a virtual environment:
 
 ```bash
 python -m venv .venv
 ```
 
-Windows PowerShell:
+Activate it on Windows PowerShell:
 
 ```powershell
 .venv\Scripts\Activate.ps1
@@ -102,35 +141,50 @@ Windows PowerShell:
 Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+pip install -r KnowledgeHub/requirements.txt
 ```
+
+Create a `.env` file inside the KnowledgeHub folder with:
+
+```text
+COHERE_API_KEY=your_cohere_api_key
+PINECONE_API_KEY=your_pinecone_api_key
+```
+
+Do not upload the `.env` file to GitHub.
 
 ## 6. Running the Project
 
-Run the Gradio application:
+Run the Gradio application from the project root:
 
-```bash
-python app.py
+```powershell
+python .\KnowledgeHub\app.py
 ```
 
-Open the local address displayed in the terminal.
+Open the local URL displayed in the terminal.
 
-To test the workflow:
+Run the event-driven workflow:
 
-```bash
-python workflow.py
+```powershell
+python .\KnowledgeHub\workflow.py
 ```
 
-To test the router:
+Run the query router:
 
-```bash
-python router.py
+```powershell
+python .\KnowledgeHub\router.py
 ```
 
-To extract structured knowledge:
+Build or update the vector knowledge base:
 
-```bash
-python extraction.py
+```powershell
+python .\KnowledgeHub\embeddings.py
+```
+
+Extract structured knowledge:
+
+```powershell
+python .\KnowledgeHub\extraction.py
 ```
 
 ## 7. Example Questions
@@ -139,19 +193,40 @@ python extraction.py
 - List all decisions.
 - What rules are defined in the documents?
 - What warnings are mentioned?
+- What is the goal of the project?
 
-## 8. Current Development Mode
+## 8. RAG Pipeline
 
-The current working demonstration uses local feature-hashing vectors and rule-based routing.
+The system follows this process:
 
-The external Cohere and Pinecone services could not be reached in the development environment because of network security restrictions.
+1. Markdown documents are loaded.
+2. Documents are divided into chunks.
+3. Cohere generates embeddings.
+4. Pinecone stores the vectors.
+5. Cohere Chat classifies incoming questions.
+6. The router selects structured or semantic retrieval.
+7. Relevant information is retrieved.
+8. Cohere Chat generates the final answer.
+9. Gradio displays the answer.
 
-Therefore, the local demonstration does not claim to provide Cohere semantic embeddings, Pinecone vector storage, or LLM-generated answers.
+## 9. Error Handling and Validation
 
-## 9. Future Improvements
+The project includes validation and error handling for:
 
-- Enable Cohere embeddings.
-- Connect Pinecone vector storage.
-- Add LLM-based answer generation.
-- Improve confidence evaluation.
-- Expand structured query generation.
+- Empty user questions.
+- Missing Markdown documents.
+- Missing document chunks.
+- Failed vector uploads.
+- Failed semantic searches.
+- No relevant search results.
+- Low-confidence search results.
+- Failed LLM classification.
+- Failed answer generation.
+
+## 10. Future Improvements
+
+- Expand the Markdown knowledge base.
+- Improve retrieval confidence evaluation.
+- Add more structured knowledge categories.
+- Improve structured filtering.
+- Add more advanced workflow validation.

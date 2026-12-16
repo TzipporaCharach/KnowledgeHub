@@ -1,46 +1,76 @@
 {
     "decisions": [
         {
-            "title": "Technical decision",
+            "title": "Backend Framework",
             "description": "The backend will use FastAPI.",
             "source": "task_management.md"
         },
         {
-            "title": "Technical decision",
+            "title": "Frontend Framework",
             "description": "The frontend will use Angular.",
             "source": "task_management.md"
         },
         {
-            "title": "Technical decision",
+            "title": "Authentication Method",
             "description": "Authentication will use JWT tokens.",
             "source": "task_management.md"
+        },
+        {
+            "title": "Embedding Model Language Support",
+            "description": "The embedding model must support Hebrew text.",
+            "source": "implementation_plan.md"
+        },
+        {
+            "title": "RAG Architecture",
+            "description": "The system will use a Retrieval-Augmented Generation (RAG) architecture.",
+            "source": "implementation_plan.md"
         }
     ],
     "rules": [
         {
-            "title": "Validation rule",
+            "title": "User Registration and Login",
+            "description": "Users can register and log in.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Project Creation",
+            "description": "Users can create projects.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Task Addition",
+            "description": "Users can add tasks to projects.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Task Attributes",
+            "description": "Tasks have a title, description, status, and priority.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Reject Empty Questions",
             "description": "Reject empty questions.",
             "source": "implementation_plan.md"
         },
         {
-            "title": "Validation rule",
+            "title": "Check Document Existence",
             "description": "Check whether documents exist before ingestion.",
             "source": "implementation_plan.md"
         },
         {
-            "title": "Validation rule",
+            "title": "No Relevant Results Message",
             "description": "Return a clear message when no relevant results are found.",
             "source": "implementation_plan.md"
         },
         {
-            "title": "Validation rule",
+            "title": "Contextual Answer Generation",
             "description": "Do not generate answers without supporting context.",
             "source": "implementation_plan.md"
         }
     ],
     "warnings": [
         {
-            "title": "Access control warning",
+            "title": "Project Access Restriction",
             "description": "Users should only access projects they are authorized to view.",
             "source": "task_management.md"
         }

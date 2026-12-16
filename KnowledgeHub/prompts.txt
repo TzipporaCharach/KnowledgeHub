@@ -1,0 +1,42 @@
+
+KnowledgeHub – AI Development Prompts
+
+1. Project Structure
+Help me build a Python project called KnowledgeHub.
+The project should process Markdown documents created by AI coding tools such as Cursor and Kiro.
+
+2. Document Processing
+Create Python code that loads Markdown files recursively from folders using LlamaIndex.
+Split the documents into smaller chunks for retrieval.
+
+3. Embeddings and Vector Database
+Integrate Cohere multilingual embeddings with Pinecone.
+Generate embeddings for document chunks and store them in a Pinecone index.
+Implement semantic search for user questions.
+
+4. RAG Answer Generation
+Implement a RAG pipeline that retrieves relevant document chunks and generates answers using Cohere Chat.
+The system must answer only from the retrieved context and must not invent information.
+
+5. Event-Driven Workflow
+Create an event-driven workflow using Python dataclasses.
+Include workflow state, events, document loading, validation, retrieval, and answer generation.
+Handle empty questions, missing documents, search failures, and low-confidence results.
+
+6. Structured Knowledge Extraction
+Create Pydantic schemas for structured knowledge.
+Extract decisions, rules, and warnings from Markdown documents and save the results as JSON.
+
+7. Intelligent Query Router
+Build a router that uses Cohere Chat to classify questions.
+Route structured questions to JSON retrieval and semantic questions to Pinecone.
+Generate answers using the retrieved information.
+
+8. Gradio Interface
+Create a Gradio interface for KnowledgeHub.
+Allow users to enter questions and display generated answers.
+Include example questions.
+
+9. GitHub Documentation
+Create a README file describing the project, its technologies, structure, installation instructions, and usage examples.
+Create a Mermaid workflow diagram showing the RAG pipeline.

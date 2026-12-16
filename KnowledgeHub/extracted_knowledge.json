@@ -1,0 +1,48 @@
+{
+    "decisions": [
+        {
+            "title": "Technical decision",
+            "description": "The backend will use FastAPI.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Technical decision",
+            "description": "The frontend will use Angular.",
+            "source": "task_management.md"
+        },
+        {
+            "title": "Technical decision",
+            "description": "Authentication will use JWT tokens.",
+            "source": "task_management.md"
+        }
+    ],
+    "rules": [
+        {
+            "title": "Validation rule",
+            "description": "Reject empty questions.",
+            "source": "implementation_plan.md"
+        },
+        {
+            "title": "Validation rule",
+            "description": "Check whether documents exist before ingestion.",
+            "source": "implementation_plan.md"
+        },
+        {
+            "title": "Validation rule",
+            "description": "Return a clear message when no relevant results are found.",
+            "source": "implementation_plan.md"
+        },
+        {
+            "title": "Validation rule",
+            "description": "Do not generate answers without supporting context.",
+            "source": "implementation_plan.md"
+        }
+    ],
+    "warnings": [
+        {
+            "title": "Access control warning",
+            "description": "Users should only access projects they are authorized to view.",
+            "source": "task_management.md"
+        }
+    ]
+}
